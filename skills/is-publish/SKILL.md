@@ -189,7 +189,7 @@ Recovery posture: re-running publish is safe after repair. Preserve identity aut
 ## What comes next
 
 - **is-push** — send new commits to the Space just published
-- **is-share** — let someone in (Viewer, Allow copying, Editor), or make it public
+- **is-share** — let someone in (Explore, Copy, Collaborate), or make it public
 - **is-capture** — propose saving knowledge during work
 - **is-reflect** — propose updating direction when it drifts
 - **is-space** — navigation reference

@@ -38,7 +38,8 @@ describe("recipient-shaped Share distribution", () => {
     expect(result.status).toBe(0);
     expect(help).toContain("share <status|log|person|team|list|remove|resend|history|visibility>");
     expect(help).toContain("--grade explore");
-    expect(help).toContain("--grade fork");
+    // Copy: `fork` in a CLI before the level words, `copy` from them on.
+    expect(help).toMatch(/--grade (fork|copy)/);
     expect(help).toContain("--grade collaborate");
     expect(help).toContain("share resend someone@example.com");
     expect(help).toContain("share history @someone off");
@@ -75,12 +76,15 @@ describe("recipient-shaped Share distribution", () => {
   it("speaks the agreed access words and maps each to its CLI grade once", () => {
     const share = read("skills/is-share/SKILL.md");
 
-    expect(share).toContain("Access levels: Viewer (look around), Allow copying (take a copy home),");
-    expect(share).toContain("| **Viewer** | `explore` |");
-    expect(share).toContain("| **Allow copying** | `fork` |");
-    expect(share).toContain("| **Editor** | `collaborate` |");
-    expect(share.replace(/\s+/g, " ")).toContain("never offer Explore, Fork or Collaborate as an access level");
-    expect(share).not.toMatch(/\*\*(Explore|Fork|Collaborate)\*\*/);
+    expect(share.replace(/\s+/g, " ")).toContain(
+      "Access levels: Explore (see it as it is now), Copy (take their own copy to change), Collaborate (change it together).",
+    );
+    expect(share).toContain("| **Explore** | `explore` |");
+    expect(share).toContain("| **Copy** | `copy` |");
+    expect(share).toContain("| **Collaborate** | `collaborate` |");
+    expect(share.replace(/\s+/g, " ")).toContain('Never offer Viewer, Commenter, Editor or "Allow copying"');
+    expect(share).not.toMatch(/\*\*(Viewer|Commenter|Editor|Allow copying)\*\*/);
+    expect(read("skills/is-publish/SKILL.md")).not.toMatch(/Viewer|Allow copying|\bEditor\b/);
   });
 
   it("names is-push and is-share as the next steps after publish", () => {
