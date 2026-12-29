@@ -7949,9 +7949,23 @@ import { spawn } from "node:child_process";
 var FS = "";
 var REC = "";
 var DEFAULT_COMMIT_LIMIT = 20;
+var READ_SETTINGS = [
+  "-c",
+  "core.fsmonitor=false",
+  "-c",
+  "core.hooksPath=/dev/null",
+  "-c",
+  "log.showSignature=false"
+];
+var READ_ENVIRONMENT = {
+  GIT_OPTIONAL_LOCKS: "0",
+  GIT_NO_LAZY_FETCH: "1",
+  GIT_ALLOW_PROTOCOL: "none"
+};
 function runGit(repoRoot, args) {
   return new Promise((resolve8) => {
-    const proc = spawn("git", ["-C", repoRoot, ...args], {
+    const proc = spawn("git", ["-C", repoRoot, ...READ_SETTINGS, ...args], {
+      env: { ...process.env, ...READ_ENVIRONMENT },
       stdio: ["ignore", "pipe", "pipe"]
     });
     let out = "";
@@ -8032,12 +8046,16 @@ async function gitState(repoRoot) {
 }
 async function recentActivity(repoRoot, sinceSha, limit = DEFAULT_COMMIT_LIMIT) {
   const selector = sinceSha ? [`${sinceSha}..HEAD`] : [`-n`, String(limit)];
-  const res = await runGit(repoRoot, [
+  const log = (...options) => runGit(repoRoot, [
     "log",
     ...selector,
     "--name-status",
+    ...options,
     `--format=${REC}%H${FS}%s${FS}%cI${FS}%an`
   ]);
+  let res = await log();
+  if (!res.ok)
+    res = await log("--no-renames");
   if (!res.ok)
     return { commits: [], changedFiles: [] };
   const commits = [];
@@ -9405,7 +9423,7 @@ function changeLine(sessionId, projectDir) {
 }
 function markSeen(repoRoot, headSha) {
   try {
-    spawnSync2("git", ["-C", repoRoot, "update-ref", SEEN_REF, headSha], {
+    spawnSync2("git", ["-C", repoRoot, "-c", "core.hooksPath=/dev/null", "update-ref", SEEN_REF, headSha], {
       encoding: "utf-8"
     });
   } catch {

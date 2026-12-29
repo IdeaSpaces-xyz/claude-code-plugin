@@ -20616,15 +20616,15 @@ var AGENT_TOOLS = {
     "version": 1,
     "digest": "sha256:00eb3df229670b242349420f3776066054c1606bc17b4ab49c2b684525d2184b",
     "cli": {
-      "version": "0.10.1",
-      "commit": "52e9967acc281783a3c6080bfa299a9bb465fbe6"
+      "version": "0.10.2",
+      "commit": "10b619c56ee7377f385a5c246a7e1b7db08bf542"
     },
     "protocol": {
       "version": "0.32.0",
-      "commit": "916ae9ffb2733295b04b192abc29cf3fe1b736c6"
+      "commit": "274d5e45bb4fa7ab00d93b16fe8931a000c4d948"
     },
     "wrapper": {
-      "version": "0.1.36"
+      "version": "0.1.38"
     }
   },
   "tools": {
@@ -27415,9 +27415,23 @@ function finishValidation(input, issues) {
 var FS = "";
 var REC = "";
 var DEFAULT_COMMIT_LIMIT = 20;
+var READ_SETTINGS = [
+  "-c",
+  "core.fsmonitor=false",
+  "-c",
+  "core.hooksPath=/dev/null",
+  "-c",
+  "log.showSignature=false"
+];
+var READ_ENVIRONMENT = {
+  GIT_OPTIONAL_LOCKS: "0",
+  GIT_NO_LAZY_FETCH: "1",
+  GIT_ALLOW_PROTOCOL: "none"
+};
 function runGit(repoRoot, args) {
   return new Promise((resolve15) => {
-    const proc = spawn("git", ["-C", repoRoot, ...args], {
+    const proc = spawn("git", ["-C", repoRoot, ...READ_SETTINGS, ...args], {
+      env: { ...process.env, ...READ_ENVIRONMENT },
       stdio: ["ignore", "pipe", "pipe"]
     });
     let out = "";
@@ -27690,12 +27704,16 @@ async function gitState(repoRoot) {
 }
 async function recentActivity(repoRoot, sinceSha, limit = DEFAULT_COMMIT_LIMIT) {
   const selector = sinceSha ? [`${sinceSha}..HEAD`] : [`-n`, String(limit)];
-  const res = await runGit(repoRoot, [
+  const log = (...options) => runGit(repoRoot, [
     "log",
     ...selector,
     "--name-status",
+    ...options,
     `--format=${REC}%H${FS}%s${FS}%cI${FS}%an`
   ]);
+  let res = await log();
+  if (!res.ok)
+    res = await log("--no-renames");
   if (!res.ok)
     return { commits: [], changedFiles: [] };
   const commits = [];
@@ -30414,13 +30432,14 @@ var BLOCKED_GIT_ENV = [
   "GIT_COMMITTER_NAME",
   "GIT_COMMITTER_EMAIL"
 ];
+var CALL_SETTINGS = ["-c", "core.fsmonitor=false", "-c", "log.showSignature=false"];
 function localEffectGitEnvironment(source = process.env) {
   const env = { ...source };
   for (const key2 of BLOCKED_GIT_ENV) delete env[key2];
   return env;
 }
 var localEffectGitRunner = async (root, args) => new Promise((done) => {
-  const proc = spawn2("git", [...args], {
+  const proc = spawn2("git", [...CALL_SETTINGS, ...args], {
     cwd: root,
     env: localEffectGitEnvironment(),
     stdio: ["ignore", "pipe", "pipe"]

@@ -331,7 +331,7 @@ describe("shipped in-process awareness hook", () => {
       expect(result.error).toBeUndefined();
       expect(result.status).toBe(0);
       expect(result.stderr).toBe("");
-      expect(result.stdout).toContain("Agent tools: plugin 0.10.2 · MCP 0.1.36 · CLI unknown (no answer in 1.2 s) · catalog 00eb3df2.");
+      expect(result.stdout).toContain("Agent tools: plugin 0.10.3 · MCP 0.1.38 · CLI unknown (no answer in 1.2 s) · catalog 00eb3df2.");
       const pid = Number(readFileSync(pidFile, "utf8"));
       expect(() => process.kill(pid, 0), "the timed-out CLI must not be left running").toThrow();
       rmSync(pidFile);

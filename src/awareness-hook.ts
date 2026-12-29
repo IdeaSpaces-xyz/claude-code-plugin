@@ -92,10 +92,14 @@ function changeLine(sessionId: string | undefined, projectDir: string): string |
   }
 }
 
-/** Advance the previous-session baseline after rendering the current diff. */
+/**
+ * Advance the previous-session baseline after rendering the current diff. The
+ * mark is the plugin's own, not the person's commit, so it runs none of the
+ * folder's steps.
+ */
 function markSeen(repoRoot: string, headSha: string): void {
   try {
-    spawnSync("git", ["-C", repoRoot, "update-ref", SEEN_REF, headSha], {
+    spawnSync("git", ["-C", repoRoot, "-c", "core.hooksPath=/dev/null", "update-ref", SEEN_REF, headSha], {
       encoding: "utf-8",
     });
   } catch {

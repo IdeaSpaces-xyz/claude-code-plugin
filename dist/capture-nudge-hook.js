@@ -55,9 +55,23 @@ async function readContract(agentDir) {
 
 // node_modules/@ideaspaces/protocol/dist/git.js
 import { spawn } from "node:child_process";
+var READ_SETTINGS = [
+  "-c",
+  "core.fsmonitor=false",
+  "-c",
+  "core.hooksPath=/dev/null",
+  "-c",
+  "log.showSignature=false"
+];
+var READ_ENVIRONMENT = {
+  GIT_OPTIONAL_LOCKS: "0",
+  GIT_NO_LAZY_FETCH: "1",
+  GIT_ALLOW_PROTOCOL: "none"
+};
 function runGit(repoRoot, args) {
   return new Promise((resolve3) => {
-    const proc = spawn("git", ["-C", repoRoot, ...args], {
+    const proc = spawn("git", ["-C", repoRoot, ...READ_SETTINGS, ...args], {
+      env: { ...process.env, ...READ_ENVIRONMENT },
       stdio: ["ignore", "pipe", "pipe"]
     });
     let out = "";
