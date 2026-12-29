@@ -7955,6 +7955,10 @@ var READ_SETTINGS = [
   "-c",
   "core.hooksPath=/dev/null",
   "-c",
+  "hook.post-index-change.enabled=false",
+  "-c",
+  "hook.reference-transaction.enabled=false",
+  "-c",
   "log.showSignature=false"
 ];
 var READ_ENVIRONMENT = {
@@ -7962,10 +7966,10 @@ var READ_ENVIRONMENT = {
   GIT_NO_LAZY_FETCH: "1",
   GIT_ALLOW_PROTOCOL: "none"
 };
-function runGit(repoRoot, args) {
+function runGit(repoRoot, args, settings = {}) {
   return new Promise((resolve8) => {
     const proc = spawn("git", ["-C", repoRoot, ...READ_SETTINGS, ...args], {
-      env: { ...process.env, ...READ_ENVIRONMENT },
+      env: { ...process.env, ...READ_ENVIRONMENT, ...settings },
       stdio: ["ignore", "pipe", "pipe"]
     });
     let out = "";
@@ -7973,6 +7977,19 @@ function runGit(repoRoot, args) {
     proc.on("close", (code) => resolve8({ ok: code === 0, out, code }));
     proc.on("error", () => resolve8({ ok: false, out: "", code: null }));
   });
+}
+async function namedStepsOff(repoRoot) {
+  const found = await runGit(repoRoot, ["config", "-z", "--name-only", "--get-regexp", "^hook\\..*\\.(command|event)$"]);
+  const names = new Set(found.out.split("\0").filter(Boolean).map((key) => key.slice("hook.".length, key.lastIndexOf("."))));
+  const before = process.env.GIT_CONFIG_COUNT ?? "";
+  let count = /^\d+$/.test(before) ? Number(before) : 0;
+  const settings = {};
+  for (const name of names) {
+    settings[`GIT_CONFIG_KEY_${count}`] = `hook.${name}.enabled`;
+    settings[`GIT_CONFIG_VALUE_${count}`] = "false";
+    count += 1;
+  }
+  return names.size ? { ...settings, GIT_CONFIG_COUNT: String(count) } : {};
 }
 async function resolveRepoRoot(cwd) {
   const result = await runGit(cwd, ["rev-parse", "--show-toplevel"]);
@@ -7983,7 +8000,7 @@ function isIdeaspacePath(path) {
   return classification.status === "ok" && (classification.role === "knowledge" || classification.role === "agent-context" || classification.role === "extension");
 }
 async function stagedIdeaspacePaths(repoRoot) {
-  const result = await runGit(repoRoot, ["diff", "--cached", "--name-only"]);
+  const result = await runGit(repoRoot, ["diff", "--cached", "--name-only"], await namedStepsOff(repoRoot));
   if (!result.ok)
     return [];
   return result.out.split("\n").map((path) => path.trim()).filter(Boolean).filter(isIdeaspacePath);
@@ -8026,7 +8043,7 @@ async function gitState(repoRoot) {
         ahead = a;
     }
   }
-  const status = await runGit(root, ["status", "--porcelain"]);
+  const status = await runGit(root, ["status", "--porcelain"], await namedStepsOff(root));
   let dirty = false;
   const untrackedInTrackedDirs = [];
   if (status.ok) {
@@ -9421,9 +9438,31 @@ function changeLine(sessionId, projectDir) {
     return void 0;
   }
 }
+function namedStepsOff2(repoRoot) {
+  const env = { ...process.env };
+  const found = spawnSync2("git", ["-C", repoRoot, "config", "-z", "--name-only", "--get-regexp", "^hook\\..*\\.(command|event)$"], { encoding: "utf-8" });
+  const names = new Set((found.stdout ?? "").split("\0").filter(Boolean).map((key) => key.slice("hook.".length, key.lastIndexOf("."))));
+  let count = /^\d+$/.test(env.GIT_CONFIG_COUNT ?? "") ? Number(env.GIT_CONFIG_COUNT) : 0;
+  for (const name of names) {
+    env[`GIT_CONFIG_KEY_${count}`] = `hook.${name}.enabled`;
+    env[`GIT_CONFIG_VALUE_${count}`] = "false";
+    count += 1;
+  }
+  if (count) env.GIT_CONFIG_COUNT = String(count);
+  return env;
+}
+var MARK_SETTINGS = [
+  "-c",
+  "core.hooksPath=/dev/null",
+  "-c",
+  "hook.post-index-change.enabled=false",
+  "-c",
+  "hook.reference-transaction.enabled=false"
+];
 function markSeen(repoRoot, headSha) {
   try {
-    spawnSync2("git", ["-C", repoRoot, "-c", "core.hooksPath=/dev/null", "update-ref", SEEN_REF, headSha], {
+    spawnSync2("git", ["-C", repoRoot, ...MARK_SETTINGS, "update-ref", SEEN_REF, headSha], {
+      env: namedStepsOff2(repoRoot),
       encoding: "utf-8"
     });
   } catch {

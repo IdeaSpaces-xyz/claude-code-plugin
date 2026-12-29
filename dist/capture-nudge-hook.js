@@ -61,6 +61,10 @@ var READ_SETTINGS = [
   "-c",
   "core.hooksPath=/dev/null",
   "-c",
+  "hook.post-index-change.enabled=false",
+  "-c",
+  "hook.reference-transaction.enabled=false",
+  "-c",
   "log.showSignature=false"
 ];
 var READ_ENVIRONMENT = {
@@ -68,10 +72,10 @@ var READ_ENVIRONMENT = {
   GIT_NO_LAZY_FETCH: "1",
   GIT_ALLOW_PROTOCOL: "none"
 };
-function runGit(repoRoot, args) {
+function runGit(repoRoot, args, settings = {}) {
   return new Promise((resolve3) => {
     const proc = spawn("git", ["-C", repoRoot, ...READ_SETTINGS, ...args], {
-      env: { ...process.env, ...READ_ENVIRONMENT },
+      env: { ...process.env, ...READ_ENVIRONMENT, ...settings },
       stdio: ["ignore", "pipe", "pipe"]
     });
     let out = "";

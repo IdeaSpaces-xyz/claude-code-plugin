@@ -93,13 +93,36 @@ function changeLine(sessionId: string | undefined, projectDir: string): string |
 }
 
 /**
+ * The environment for that mark: from Git 2.54 a setting can name a step too, and here each is off by its name, after
+ * the settings the caller already has. 2.54 has only the names; later ones also have the events given beside it.
+ */
+function namedStepsOff(repoRoot: string): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  const found = spawnSync("git", ["-C", repoRoot, "config", "-z", "--name-only", "--get-regexp", "^hook\\..*\\.(command|event)$"], { encoding: "utf-8" });
+  const names = new Set((found.stdout ?? "").split("\0").filter(Boolean).map((key) => key.slice("hook.".length, key.lastIndexOf("."))));
+  let count = /^\d+$/.test(env.GIT_CONFIG_COUNT ?? "") ? Number(env.GIT_CONFIG_COUNT) : 0;
+  for (const name of names) {
+    env[`GIT_CONFIG_KEY_${count}`] = `hook.${name}.enabled`;
+    env[`GIT_CONFIG_VALUE_${count}`] = "false";
+    count += 1;
+  }
+  if (count) env.GIT_CONFIG_COUNT = String(count);
+  return env;
+}
+
+const MARK_SETTINGS = [
+  "-c", "core.hooksPath=/dev/null", "-c", "hook.post-index-change.enabled=false", "-c", "hook.reference-transaction.enabled=false",
+];
+
+/**
  * Advance the previous-session baseline after rendering the current diff. The
  * mark is the plugin's own, not the person's commit, so it runs none of the
  * folder's steps.
  */
 function markSeen(repoRoot: string, headSha: string): void {
   try {
-    spawnSync("git", ["-C", repoRoot, "-c", "core.hooksPath=/dev/null", "update-ref", SEEN_REF, headSha], {
+    spawnSync("git", ["-C", repoRoot, ...MARK_SETTINGS, "update-ref", SEEN_REF, headSha], {
+      env: namedStepsOff(repoRoot),
       encoding: "utf-8",
     });
   } catch {

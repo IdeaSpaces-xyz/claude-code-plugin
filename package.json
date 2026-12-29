@@ -28,7 +28,7 @@
     "check:tools": "node scripts/check-agent-tools.mjs"
   },
   "devDependencies": {
-    "@ideaspaces/protocol": "github:IdeaSpaces-xyz/ideaspace-protocol#274d5e45bb4fa7ab00d93b16fe8931a000c4d948",
+    "@ideaspaces/protocol": "github:IdeaSpaces-xyz/ideaspace-protocol#5d4026a8d0dffd71ce5abdc2441d42d3e8e15828",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@types/node": "^20.0.0",
     "esbuild": "^0.24.0",

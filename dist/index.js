@@ -20617,11 +20617,11 @@ var AGENT_TOOLS = {
     "digest": "sha256:00eb3df229670b242349420f3776066054c1606bc17b4ab49c2b684525d2184b",
     "cli": {
       "version": "0.10.2",
-      "commit": "10b619c56ee7377f385a5c246a7e1b7db08bf542"
+      "commit": "5ee6a4093704d68ab95c67b036974c24332e7735"
     },
     "protocol": {
       "version": "0.32.0",
-      "commit": "274d5e45bb4fa7ab00d93b16fe8931a000c4d948"
+      "commit": "5d4026a8d0dffd71ce5abdc2441d42d3e8e15828"
     },
     "wrapper": {
       "version": "0.1.38"
@@ -27421,6 +27421,10 @@ var READ_SETTINGS = [
   "-c",
   "core.hooksPath=/dev/null",
   "-c",
+  "hook.post-index-change.enabled=false",
+  "-c",
+  "hook.reference-transaction.enabled=false",
+  "-c",
   "log.showSignature=false"
 ];
 var READ_ENVIRONMENT = {
@@ -27428,10 +27432,10 @@ var READ_ENVIRONMENT = {
   GIT_NO_LAZY_FETCH: "1",
   GIT_ALLOW_PROTOCOL: "none"
 };
-function runGit(repoRoot, args) {
+function runGit(repoRoot, args, settings = {}) {
   return new Promise((resolve15) => {
     const proc = spawn("git", ["-C", repoRoot, ...READ_SETTINGS, ...args], {
-      env: { ...process.env, ...READ_ENVIRONMENT },
+      env: { ...process.env, ...READ_ENVIRONMENT, ...settings },
       stdio: ["ignore", "pipe", "pipe"]
     });
     let out = "";
@@ -27440,15 +27444,29 @@ function runGit(repoRoot, args) {
     proc.on("error", () => resolve15({ ok: false, out: "", code: null }));
   });
 }
+async function namedStepsOff(repoRoot) {
+  const found = await runGit(repoRoot, ["config", "-z", "--name-only", "--get-regexp", "^hook\\..*\\.(command|event)$"]);
+  const names = new Set(found.out.split("\0").filter(Boolean).map((key2) => key2.slice("hook.".length, key2.lastIndexOf("."))));
+  const before = process.env.GIT_CONFIG_COUNT ?? "";
+  let count = /^\d+$/.test(before) ? Number(before) : 0;
+  const settings = {};
+  for (const name of names) {
+    settings[`GIT_CONFIG_KEY_${count}`] = `hook.${name}.enabled`;
+    settings[`GIT_CONFIG_VALUE_${count}`] = "false";
+    count += 1;
+  }
+  return names.size ? { ...settings, GIT_CONFIG_COUNT: String(count) } : {};
+}
 async function resolveRepoRoot(cwd) {
   const result = await runGit(cwd, ["rev-parse", "--show-toplevel"]);
   return result.ok ? result.out.trim() || null : null;
 }
 async function pathStatus(path, repoRoot) {
+  const settings = await namedStepsOff(repoRoot);
   const [hash, staged, modified, tracked] = await Promise.all([
     runGit(repoRoot, ["hash-object", "--", path]),
-    runGit(repoRoot, ["diff", "--cached", "--quiet", "--", path]),
-    runGit(repoRoot, ["diff", "--quiet", "--", path]),
+    runGit(repoRoot, ["diff", "--cached", "--quiet", "--", path], settings),
+    runGit(repoRoot, ["diff", "--quiet", "--", path], settings),
     runGit(repoRoot, ["ls-files", "--error-unmatch", "--", path])
   ]);
   const sha = hash.ok ? hash.out.trim() || null : null;
@@ -27648,7 +27666,7 @@ function isIdeaspacePath(path) {
   return classification.status === "ok" && (classification.role === "knowledge" || classification.role === "agent-context" || classification.role === "extension");
 }
 async function stagedIdeaspacePaths(repoRoot) {
-  const result = await runGit(repoRoot, ["diff", "--cached", "--name-only"]);
+  const result = await runGit(repoRoot, ["diff", "--cached", "--name-only"], await namedStepsOff(repoRoot));
   if (!result.ok)
     return [];
   return result.out.split("\n").map((path) => path.trim()).filter(Boolean).filter(isIdeaspacePath);
@@ -27684,7 +27702,7 @@ async function gitState(repoRoot) {
         ahead = a;
     }
   }
-  const status = await runGit(root, ["status", "--porcelain"]);
+  const status = await runGit(root, ["status", "--porcelain"], await namedStepsOff(root));
   let dirty = false;
   const untrackedInTrackedDirs = [];
   if (status.ok) {
