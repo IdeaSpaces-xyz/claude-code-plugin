@@ -20617,7 +20617,7 @@ var AGENT_TOOLS = {
     "digest": "sha256:00eb3df229670b242349420f3776066054c1606bc17b4ab49c2b684525d2184b",
     "cli": {
       "version": "0.10.2",
-      "commit": "5f5149378fdc6ca420bca5300206360c802ae93e"
+      "commit": "31aba41b8568b1073c41c476661425849776d0f9"
     },
     "protocol": {
       "version": "0.32.0",

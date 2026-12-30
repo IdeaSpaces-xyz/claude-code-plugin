@@ -18,8 +18,8 @@ describe("recipient-shaped Share distribution", () => {
 
     expect(pkg.version).toBe("0.10.3");
     expect(plugin.version).toBe("0.10.3");
-    expect(vendor.cli.commit).toBe("62238483230e4c09299c9903904c6387aa89f8d9");
-    expect(vendor["mcp-server"].commit).toBe("a4dfc2a264b0a0b5f4900810b5d45f9a9059e254");
+    expect(vendor.cli.commit).toBe("31b3bfa837260d52bac0bee7a8136d061fd34211");
+    expect(vendor["mcp-server"].commit).toBe("5f01a9e2c683315ec15a63b27d7b6ee263f57c7e");
     expect(vendor.cli.protocolPin).toBe(
       "github:IdeaSpaces-xyz/ideaspace-protocol#34fb39c2a5c5e945f1c623db1803c1a46734ecc5",
     );
