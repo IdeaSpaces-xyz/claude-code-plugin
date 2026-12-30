@@ -7949,6 +7949,10 @@ import { spawn } from "node:child_process";
 var FS = "";
 var REC = "";
 var DEFAULT_COMMIT_LIMIT = 20;
+function undeterminedNote(state) {
+  const count = state.undetermined?.length ?? 0;
+  return count ? `couldn't tell for ${count} ${count === 1 ? "file" : "files"} with a filter of this repository` : null;
+}
 var READ_SETTINGS = [
   "-c",
   "core.fsmonitor=false",
@@ -7966,14 +7970,17 @@ var READ_ENVIRONMENT = {
   GIT_NO_LAZY_FETCH: "1",
   GIT_ALLOW_PROTOCOL: "none"
 };
-function runGit(repoRoot, args, settings = {}) {
+function runGit(repoRoot, args, settings = {}, input) {
   return new Promise((resolve8) => {
     const proc = spawn("git", ["-C", repoRoot, ...READ_SETTINGS, ...args], {
       env: { ...process.env, ...READ_ENVIRONMENT, ...settings },
-      stdio: ["ignore", "pipe", "pipe"]
+      stdio: [input === void 0 ? "ignore" : "pipe", "pipe", "pipe"]
     });
+    proc.stdin?.on("error", () => {
+    });
+    proc.stdin?.end(input);
     let out = "";
-    proc.stdout.on("data", (d) => out += d);
+    proc.stdout?.on("data", (d) => out += d);
     proc.on("close", (code) => resolve8({ ok: code === 0, out, code }));
     proc.on("error", () => resolve8({ ok: false, out: "", code: null }));
   });
@@ -7981,15 +7988,62 @@ function runGit(repoRoot, args, settings = {}) {
 async function namedStepsOff(repoRoot) {
   const found = await runGit(repoRoot, ["config", "-z", "--name-only", "--get-regexp", "^hook\\..*\\.(command|event)$"]);
   const names = new Set(found.out.split("\0").filter(Boolean).map((key) => key.slice("hook.".length, key.lastIndexOf("."))));
-  const before = process.env.GIT_CONFIG_COUNT ?? "";
+  return withSettings({}, [...names].map((name) => [`hook.${name}.enabled`, "false"]));
+}
+function withSettings(settings, pairs) {
+  if (!pairs.length)
+    return { ...settings };
+  const before = settings.GIT_CONFIG_COUNT ?? process.env.GIT_CONFIG_COUNT ?? "";
   let count = /^\d+$/.test(before) ? Number(before) : 0;
-  const settings = {};
-  for (const name of names) {
-    settings[`GIT_CONFIG_KEY_${count}`] = `hook.${name}.enabled`;
-    settings[`GIT_CONFIG_VALUE_${count}`] = "false";
+  const out = { ...settings };
+  for (const [key, value] of pairs) {
+    out[`GIT_CONFIG_KEY_${count}`] = key;
+    out[`GIT_CONFIG_VALUE_${count}`] = value;
     count += 1;
   }
-  return names.size ? { ...settings, GIT_CONFIG_COUNT: String(count) } : {};
+  return { ...out, GIT_CONFIG_COUNT: String(count) };
+}
+async function ownFilters(repoRoot) {
+  const pattern = "^(filter\\..*\\.(clean|process)|lfs\\..*)$";
+  const isFilter = (key) => key.startsWith("filter.");
+  const name = (key) => key.slice("filter.".length, key.lastIndexOf("."));
+  const found = await runGit(repoRoot, ["config", "-z", "--show-scope", "--name-only", "--get-regexp", pattern]);
+  if (!found.ok && found.code !== 1) {
+    const every = await runGit(repoRoot, ["config", "-z", "--name-only", "--get-regexp", pattern]);
+    return new Set(every.out.split("\0").filter(isFilter).map(name));
+  }
+  const parts = found.out.split("\0");
+  const others = [];
+  const own = [];
+  for (let i = 0; i + 1 < parts.length; i += 2)
+    (parts[i] === "local" || parts[i] === "worktree" ? own : others).push(parts[i + 1]);
+  const counted = own.some((key) => /^lfs\.extension\./i.test(key)) ? [...own, ...others] : own;
+  return new Set(counted.filter(isFilter).map(name));
+}
+function filtersOff(settings, filters) {
+  return withSettings(settings, [...filters].flatMap((name) => [
+    [`filter.${name}.clean`, ""],
+    [`filter.${name}.process`, ""],
+    [`filter.${name}.required`, "false"]
+  ]));
+}
+async function comparedWithout(repoRoot, filters, settings, path) {
+  const status = await runGit(repoRoot, ["status", "--porcelain", "-z", "--no-renames", "--untracked-files=no", "--ignore-submodules=dirty", ...path === void 0 ? [] : ["--", path]], settings);
+  const entries = status.ok ? status.out.split("\0").filter(Boolean).map((entry) => ({ staged: entry[0] !== " ", disk: entry[1], path: entry.slice(3) })) : [];
+  const different = entries.filter((entry) => entry.disk === "M").map((entry) => entry.path);
+  const attributes = different.length ? await runGit(repoRoot, ["check-attr", "-z", "--stdin", "filter"], {}, `${different.join("\0")}\0`) : { ok: true, out: "" };
+  const fields = attributes.out.split("\0");
+  const known = /* @__PURE__ */ new Set();
+  if (attributes.ok) {
+    for (let i = 0; i + 2 < fields.length; i += 3)
+      if (!filters.has(fields[i + 2]))
+        known.add(fields[i]);
+  }
+  return {
+    // For one path the index's own changes are asked for on their own.
+    changed: entries.some((entry) => path === void 0 && entry.staged || entry.disk !== " " && (entry.disk !== "M" || known.has(entry.path))),
+    undetermined: different.filter((file) => !known.has(file))
+  };
 }
 async function resolveRepoRoot(cwd) {
   const result = await runGit(cwd, ["rev-parse", "--show-toplevel"]);
@@ -8043,8 +8097,11 @@ async function gitState(repoRoot) {
         ahead = a;
     }
   }
-  const status = await runGit(root, ["status", "--porcelain"], await namedStepsOff(root));
+  const [steps, filters] = await Promise.all([namedStepsOff(root), ownFilters(root)]);
+  const settings = filtersOff(steps, filters);
+  const status = await runGit(root, ["status", "--porcelain", "--ignore-submodules=dirty"], settings);
   let dirty = false;
+  let undetermined = [];
   const untrackedInTrackedDirs = [];
   if (status.ok) {
     for (const line of status.out.split("\n")) {
@@ -8059,7 +8116,18 @@ async function gitState(repoRoot) {
       }
     }
   }
-  return { repoRoot: root, headSha, branch, ahead, behind, dirty, untrackedInTrackedDirs };
+  if (dirty && filters.size)
+    ({ changed: dirty, undetermined } = await comparedWithout(root, filters, settings));
+  return {
+    repoRoot: root,
+    headSha,
+    branch,
+    ahead,
+    behind,
+    dirty,
+    ...undetermined.length ? { undetermined } : {},
+    untrackedInTrackedDirs
+  };
 }
 async function recentActivity(repoRoot, sinceSha, limit = DEFAULT_COMMIT_LIMIT) {
   const selector = sinceSha ? [`${sinceSha}..HEAD`] : [`-n`, String(limit)];
@@ -9115,6 +9183,9 @@ function renderGitState(state) {
   }
   if (state.dirty)
     bits.push("dirty");
+  const unknown = undeterminedNote(state);
+  if (unknown)
+    bits.push(unknown);
   if (state.untrackedInTrackedDirs.length) {
     bits.push(`${state.untrackedInTrackedDirs.length} untracked`);
   }
@@ -9152,7 +9223,8 @@ function renderContentState(state) {
   } else {
     lines.push("  remote: no upstream");
   }
-  lines.push(`  working tree: ${git.dirty ? "dirty" : "clean"}`);
+  const unknown = undeterminedNote(git);
+  lines.push(`  working tree: ${unknown ? git.dirty ? `dirty; ${unknown}` : unknown : git.dirty ? "dirty" : "clean"}`);
   lines.push(`  captures awaiting commit: ${captures.length}`);
   if (git.untrackedInTrackedDirs.length) {
     lines.push(`  untracked knowledge files: ${git.untrackedInTrackedDirs.length}`);

@@ -72,14 +72,17 @@ var READ_ENVIRONMENT = {
   GIT_NO_LAZY_FETCH: "1",
   GIT_ALLOW_PROTOCOL: "none"
 };
-function runGit(repoRoot, args, settings = {}) {
+function runGit(repoRoot, args, settings = {}, input) {
   return new Promise((resolve3) => {
     const proc = spawn("git", ["-C", repoRoot, ...READ_SETTINGS, ...args], {
       env: { ...process.env, ...READ_ENVIRONMENT, ...settings },
-      stdio: ["ignore", "pipe", "pipe"]
+      stdio: [input === void 0 ? "ignore" : "pipe", "pipe", "pipe"]
     });
+    proc.stdin?.on("error", () => {
+    });
+    proc.stdin?.end(input);
     let out = "";
-    proc.stdout.on("data", (d) => out += d);
+    proc.stdout?.on("data", (d) => out += d);
     proc.on("close", (code) => resolve3({ ok: code === 0, out, code }));
     proc.on("error", () => resolve3({ ok: false, out: "", code: null }));
   });

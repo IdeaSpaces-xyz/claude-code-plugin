@@ -53,6 +53,11 @@ function repository(cwd: string, space: boolean): void {
   git(cwd, "add", ".");
   git(cwd, "commit", "-qm", "initial");
 }
+/** Git passes the folder's Notes through a program its own settings name. */
+function filtered(cwd: string, kind: "clean" | "process", own = program): void {
+  writeFileSync(join(git(cwd, "rev-parse", "--absolute-git-dir"), "info", "attributes"), "*.md filter=own=one\n");
+  git(cwd, "config", `filter.own=one.${kind}`, own);
+}
 /** A signed commit on top, after an earlier session's mark. */
 function signed(cwd: string): void {
   const base = git(cwd, "rev-parse", "HEAD");
@@ -125,6 +130,29 @@ const rows: { name: string; named?: boolean; make: () => void; plain: () => void
     plain: () => git(dir, "status", "--porcelain"),
     again: () => stale(join(dir, "inner")),
   },
+  ...(["clean", "process"] as const).map((kind) => ({
+    name: `a filter of its own (${kind})`,
+    make: () => { filtered(dir, kind); stale(dir); },
+    plain: () => run(dir, "status", "--porcelain"),
+    again: () => stale(dir),
+  })),
+  {
+    name: "a submodule with a filter of its own",
+    make: () => {
+      const inner = join(dir, "inner");
+      repository(inner, false);
+      git(dir, "-c", "advice.addEmbeddedRepo=false", "add", "inner");
+      writeFileSync(join(dir, ".gitmodules"), '[submodule "inner"]\n\tpath = inner\n\turl = ./inner\n');
+      git(dir, "add", ".gitmodules");
+      git(dir, "commit", "-qm", "inner");
+      filtered(inner, "clean");
+      git(dir, "config", "submodule.inner.ignore", "none");
+      git(dir, "config", "diff.ignoreSubmodules", "none");
+      stale(inner);
+    },
+    plain: () => git(dir, "status", "--porcelain"),
+    again: () => stale(join(dir, "inner")),
+  },
 ];
 
 beforeEach(() => {
@@ -167,4 +195,51 @@ describe.skipIf(process.platform === "win32").each([
       expect(result.stdout).toBe("");
     }
   }, 20_000);
+});
+
+describe.skipIf(process.platform === "win32")("a Space whose own settings name a filter", () => {
+  const CLI = join(process.cwd(), "cli", "bundle", "ideaspaces.js");
+  const env = () => ({ ...process.env, HOME: home, CLAUDE_PROJECT_DIR: dir, IDEASPACES_NO_UPDATE_CHECK: "1" });
+  const start = () => spawnSync("node", [HOOK], { cwd: dir, env: env(), input: JSON.stringify({ session_id: "session-a", cwd: dir }), encoding: "utf8" });
+  let own: string;
+  beforeEach(() => {
+    repository(dir, true);
+    writeFileSync(join(dir, "note.md"), "plain 1\n");
+    git(dir, "commit", "-qam", "plain");
+    // It keeps the file in another form, as one that encrypts does.
+    own = join(tmp, "own.sh");
+    writeFileSync(own, `#!/bin/sh\necho ran >> "${marker}"\nsed s/plain/kept/\n`);
+    chmodSync(own, 0o755);
+    filtered(dir, "clean", own);
+    writeFileSync(join(dir, "note.md"), "plain 2\n");
+    marked();
+  });
+
+  it("starts with couldn't tell for its files, never changed or unchanged", () => {
+    const result = start();
+    expect(marked()).toBe(false);
+    expect(result.stdout).toContain("  working tree: couldn't tell for 1 file with a filter of this repository\n");
+  });
+  it("what is committed after that start has gone through the filter", () => {
+    start();
+    git(dir, "add", "note.md");
+    const made = spawnSync("node", [CLI, "commit", "-m", "saved", "--all"], { cwd: dir, env: env(), encoding: "utf8" });
+    expect(made.status, made.stderr).toBe(0);
+    expect(git(dir, "show", "HEAD:note.md")).toBe("kept 2");
+    expect(marked()).toBe(true);
+  });
+  it("one from the person's own settings still runs at the start", () => {
+    git(dir, "config", "--unset-all", "filter.own=one.clean");
+    writeFileSync(join(home, ".gitconfig"), `[filter "own=one"]\n\tclean = ${own}\n`);
+    const { GIT_CONFIG_GLOBAL: _apart, ...rest } = env() as NodeJS.ProcessEnv;
+    const begin = (session_id: string) => spawnSync("node", [HOOK], { cwd: dir, env: rest, input: JSON.stringify({ session_id, cwd: dir }), encoding: "utf8" });
+    const result = begin("session-a");
+    expect(marked()).toBe(true);
+    expect(result.stdout).toContain("  working tree: dirty\n");
+    // Unless the folder names steps that the person's own filter would take.
+    git(dir, "config", "lfs.extension.one.clean", "true");
+    marked();
+    expect(begin("session-b").stdout).toContain("  working tree: couldn't tell for 1 file");
+    expect(marked()).toBe(false);
+  });
 });

@@ -48,7 +48,7 @@ it("ships CLI 0.10.2 and MCP logout retains a failed session before a successful
     writeFileSync(file, saved, { mode: 0o600 });
     const help = await promisify(execFile)(process.execPath, [cli, "login", "--help"], { env, cwd: home });
     expect(`${help.stdout}${help.stderr}`).toContain("Browser sign-in on this machine");
-    expect(JSON.parse(read("vendor-lock.json")).cli.commit).toBe("b4eae32e9ae674fa818c88de97bc2573281b145d");
+    expect(JSON.parse(read("vendor-lock.json")).cli.commit).toBe("a3d7282a290b7ee3259d64c98631890b59be116a");
     await client.connect(new StdioClientTransport({ command: process.execPath, args: [join(root, "dist/index.js")], cwd: home, env }));
     const failed = await client.callTool({ name: "is_auth", arguments: { action: "logout" } });
     expect(failed.isError).toBe(true);
