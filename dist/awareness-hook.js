@@ -7985,9 +7985,16 @@ function runGit(repoRoot, args, settings = {}, input) {
     proc.on("error", () => resolve8({ ok: false, out: "", code: null }));
   });
 }
+function listSettings(repoRoot, ...options) {
+  return runGit(repoRoot, ["config", "-z", ...options, "--list", "--name-only"]);
+}
+var NAMES_STEP = /^hook\..*\.(command|event)$/s;
+var NAMES_FILTER = /^filter\..*\.(clean|process)$/s;
+var NAMES_LFS_STEP = /^lfs\.extension\./i;
+var PLAIN_DIFF = ["--no-ext-diff", "--no-textconv"];
 async function namedStepsOff(repoRoot) {
-  const found = await runGit(repoRoot, ["config", "-z", "--name-only", "--get-regexp", "^hook\\..*\\.(command|event)$"]);
-  const names = new Set(found.out.split("\0").filter(Boolean).map((key) => key.slice("hook.".length, key.lastIndexOf("."))));
+  const found = await listSettings(repoRoot);
+  const names = new Set(found.out.split("\0").filter((key) => NAMES_STEP.test(key)).map((key) => key.slice("hook.".length, key.lastIndexOf("."))));
   return withSettings({}, [...names].map((name) => [`hook.${name}.enabled`, "false"]));
 }
 function withSettings(settings, pairs) {
@@ -8004,23 +8011,21 @@ function withSettings(settings, pairs) {
   return { ...out, GIT_CONFIG_COUNT: String(count) };
 }
 async function ownFilters(repoRoot) {
-  const pattern = "^(filter\\..*\\.(clean|process)|lfs\\..*)$";
-  const isFilter = (key) => key.startsWith("filter.");
   const named = (keys) => {
-    const names = keys.filter(isFilter).map((key) => key.slice("filter.".length, key.lastIndexOf(".")));
+    const names = keys.filter((key) => NAMES_FILTER.test(key)).map((key) => key.slice("filter.".length, key.lastIndexOf(".")));
     return names.some((name) => name.includes("\uFFFD")) ? null : new Set(names);
   };
-  const found = await runGit(repoRoot, ["config", "-z", "--show-scope", "--name-only", "--get-regexp", pattern]);
-  if (!found.ok && found.code !== 1) {
-    const every = await runGit(repoRoot, ["config", "-z", "--name-only", "--get-regexp", pattern]);
-    return every.ok || every.code === 1 ? named(every.out.split("\0")) : null;
+  const found = await listSettings(repoRoot, "--show-scope");
+  if (!found.ok) {
+    const every = await listSettings(repoRoot);
+    return every.ok ? named(every.out.split("\0")) : null;
   }
   const parts = found.out.split("\0");
   const others = [];
   const own = [];
   for (let i = 0; i + 1 < parts.length; i += 2)
     (parts[i] === "local" || parts[i] === "worktree" ? own : others).push(parts[i + 1]);
-  const counted = own.some((key) => /^lfs\.extension\./i.test(key)) ? [...own, ...others] : own;
+  const counted = own.some((key) => NAMES_LFS_STEP.test(key)) ? [...own, ...others] : own;
   return named(counted);
 }
 function filtersOff(settings, filters) {
@@ -8055,7 +8060,7 @@ async function notCompared(repoRoot, path) {
     files(),
     files("--deleted"),
     // For one path the index's own changes are asked for on their own.
-    path === void 0 ? runGit(repoRoot, ["diff", "--cached", "--quiet", "--ignore-submodules=dirty"]) : void 0
+    path === void 0 ? runGit(repoRoot, ["diff", "--cached", "--quiet", ...PLAIN_DIFF, "--ignore-submodules=dirty"]) : void 0
   ]);
   const missing = new Set(gone);
   return { changed: missing.size > 0 || staged?.code === 1, undetermined: tracked.filter((file) => !missing.has(file)) };
@@ -9543,8 +9548,9 @@ function changeLine(sessionId, projectDir) {
 }
 function namedStepsOff2(repoRoot) {
   const env = { ...process.env };
-  const found = spawnSync2("git", ["-C", repoRoot, "config", "-z", "--name-only", "--get-regexp", "^hook\\..*\\.(command|event)$"], { encoding: "utf-8" });
-  const names = new Set((found.stdout ?? "").split("\0").filter(Boolean).map((key) => key.slice("hook.".length, key.lastIndexOf("."))));
+  const found = spawnSync2("git", ["-C", repoRoot, "config", "-z", "--list", "--name-only"], { encoding: "utf-8", timeout: 5e3, maxBuffer: 16 * 1024 * 1024 });
+  if (found.status !== 0) return void 0;
+  const names = new Set(found.stdout.split("\0").filter((key) => /^hook\..*\.(command|event)$/s.test(key)).map((key) => key.slice("hook.".length, key.lastIndexOf("."))));
   let count = /^\d+$/.test(env.GIT_CONFIG_COUNT ?? "") ? Number(env.GIT_CONFIG_COUNT) : 0;
   for (const name of names) {
     env[`GIT_CONFIG_KEY_${count}`] = `hook.${name}.enabled`;
@@ -9564,10 +9570,8 @@ var MARK_SETTINGS = [
 ];
 function markSeen(repoRoot, headSha) {
   try {
-    spawnSync2("git", ["-C", repoRoot, ...MARK_SETTINGS, "update-ref", SEEN_REF, headSha], {
-      env: namedStepsOff2(repoRoot),
-      encoding: "utf-8"
-    });
+    const env = namedStepsOff2(repoRoot);
+    if (env) spawnSync2("git", ["-C", repoRoot, ...MARK_SETTINGS, "update-ref", SEEN_REF, headSha], { env, encoding: "utf-8" });
   } catch {
   }
 }

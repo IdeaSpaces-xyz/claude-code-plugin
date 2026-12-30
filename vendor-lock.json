@@ -2,11 +2,11 @@
   "cli": {
     "repository": "https://github.com/IdeaSpaces-xyz/cli.git",
     "version": "0.10.2",
-    "commit": "31b3bfa837260d52bac0bee7a8136d061fd34211",
+    "commit": "dbe13a8ce7030afdbb6433b2e82b709bb8a7aeb6",
     "sourceArtifact": "bundle/ideaspaces.js",
     "vendoredArtifact": "cli/bundle/ideaspaces.js",
-    "sha256": "eab958597b90bbdf1d1fcb2077fa436f4f286799dcbb39c4b882c237849ecdc6",
-    "protocolPin": "github:IdeaSpaces-xyz/ideaspace-protocol#34fb39c2a5c5e945f1c623db1803c1a46734ecc5",
+    "sha256": "36b9faa31f453619eedb844a210ac02c249589295dd79445adfff6aaf5a2acaf",
+    "protocolPin": "github:IdeaSpaces-xyz/ideaspace-protocol#dc75057bea67f0ea5c17c2ec1ab13968cd63695e",
     "rebuildInCi": true,
     "commands": [
       "npm run build",
@@ -16,11 +16,11 @@
   "mcp-server": {
     "repository": "https://github.com/IdeaSpaces-xyz/mcp-server.git",
     "version": "0.1.38",
-    "commit": "5f01a9e2c683315ec15a63b27d7b6ee263f57c7e",
+    "commit": "9ccf1cf35b5d092ace805b1f46bc788415730ccb",
     "sourceArtifact": "bundle/index.js",
     "vendoredArtifact": "dist/index.js",
-    "sha256": "c740798456384b0305fce41058da7c7b01eac2b484b86714eb1306b373f542bf",
-    "protocolPin": "github:IdeaSpaces-xyz/ideaspace-protocol#34fb39c2a5c5e945f1c623db1803c1a46734ecc5",
+    "sha256": "0dfc3eb8bbc3c168db46c9c17e1d5ec55d0d1fab1ae3242548ad09f63a8631dc",
+    "protocolPin": "github:IdeaSpaces-xyz/ideaspace-protocol#dc75057bea67f0ea5c17c2ec1ab13968cd63695e",
     "rebuildInCi": false,
     "commands": [
       "npm run bundle"
@@ -29,11 +29,11 @@
   "cli-catalog": {
     "repository": "https://github.com/IdeaSpaces-xyz/cli.git",
     "version": "0.10.2",
-    "commit": "31b3bfa837260d52bac0bee7a8136d061fd34211",
+    "commit": "dbe13a8ce7030afdbb6433b2e82b709bb8a7aeb6",
     "sourceArtifact": "bundle/agent-tools.json",
     "vendoredArtifact": "cli/bundle/agent-tools.json",
-    "sha256": "f31ee50c8bd6361b4e2d99f62d1527bfbf3ed8fbf0d8c6e7d239ea674024111c",
-    "protocolPin": "github:IdeaSpaces-xyz/ideaspace-protocol#34fb39c2a5c5e945f1c623db1803c1a46734ecc5",
+    "sha256": "58ae0ef009a9b84b7d04bca439eb577b5f48d262cf3a0bab70bdb608b7a26082",
+    "protocolPin": "github:IdeaSpaces-xyz/ideaspace-protocol#dc75057bea67f0ea5c17c2ec1ab13968cd63695e",
     "rebuildInCi": true,
     "commands": [
       "npm run build"
@@ -42,11 +42,11 @@
   "cli-catalog-schema": {
     "repository": "https://github.com/IdeaSpaces-xyz/cli.git",
     "version": "0.10.2",
-    "commit": "31b3bfa837260d52bac0bee7a8136d061fd34211",
+    "commit": "dbe13a8ce7030afdbb6433b2e82b709bb8a7aeb6",
     "sourceArtifact": "bundle/agent-tools.schema.json",
     "vendoredArtifact": "cli/bundle/agent-tools.schema.json",
     "sha256": "8cd0f9287ea45f5763a4020e337f6f426669801c8fe44cc5d420bd0bbe1288c9",
-    "protocolPin": "github:IdeaSpaces-xyz/ideaspace-protocol#34fb39c2a5c5e945f1c623db1803c1a46734ecc5",
+    "protocolPin": "github:IdeaSpaces-xyz/ideaspace-protocol#dc75057bea67f0ea5c17c2ec1ab13968cd63695e",
     "rebuildInCi": true,
     "commands": [
       "npm run build"
@@ -55,11 +55,11 @@
   "mcp-exposure": {
     "repository": "https://github.com/IdeaSpaces-xyz/mcp-server.git",
     "version": "0.1.38",
-    "commit": "5f01a9e2c683315ec15a63b27d7b6ee263f57c7e",
+    "commit": "9ccf1cf35b5d092ace805b1f46bc788415730ccb",
     "sourceArtifact": "agent-tools.exposure.json",
     "vendoredArtifact": "tooling/agent-tools.exposure.json",
     "sha256": "2e5e7847da13eeb5e73d0cc77c72abfb35b6468cd15b83850b748dc1d329b52e",
-    "protocolPin": "github:IdeaSpaces-xyz/ideaspace-protocol#34fb39c2a5c5e945f1c623db1803c1a46734ecc5",
+    "protocolPin": "github:IdeaSpaces-xyz/ideaspace-protocol#dc75057bea67f0ea5c17c2ec1ab13968cd63695e",
     "rebuildInCi": false,
     "commands": [
       "npm run generate:tools"
@@ -68,11 +68,11 @@
   "mcp-host": {
     "repository": "https://github.com/IdeaSpaces-xyz/mcp-server.git",
     "version": "0.1.38",
-    "commit": "5f01a9e2c683315ec15a63b27d7b6ee263f57c7e",
+    "commit": "9ccf1cf35b5d092ace805b1f46bc788415730ccb",
     "sourceArtifact": "agent-tools.host.json",
     "vendoredArtifact": "tooling/agent-tools.host.json",
     "sha256": "86b4cf03e7490fcf8da4c26ccce48ee41e6f7d93c9b925a6c27d4222d74fdf38",
-    "protocolPin": "github:IdeaSpaces-xyz/ideaspace-protocol#34fb39c2a5c5e945f1c623db1803c1a46734ecc5",
+    "protocolPin": "github:IdeaSpaces-xyz/ideaspace-protocol#dc75057bea67f0ea5c17c2ec1ab13968cd63695e",
     "rebuildInCi": false,
     "commands": [
       "npm run generate:tools"
@@ -81,11 +81,11 @@
   "mcp-generator": {
     "repository": "https://github.com/IdeaSpaces-xyz/mcp-server.git",
     "version": "0.1.38",
-    "commit": "5f01a9e2c683315ec15a63b27d7b6ee263f57c7e",
+    "commit": "9ccf1cf35b5d092ace805b1f46bc788415730ccb",
     "sourceArtifact": "scripts/generate-tools.mjs",
     "vendoredArtifact": "tooling/generate-tools.mjs",
     "sha256": "8f07df171de779b6999253fb81aa3f038e0d78819394333a815564e6e5125d8b",
-    "protocolPin": "github:IdeaSpaces-xyz/ideaspace-protocol#34fb39c2a5c5e945f1c623db1803c1a46734ecc5",
+    "protocolPin": "github:IdeaSpaces-xyz/ideaspace-protocol#dc75057bea67f0ea5c17c2ec1ab13968cd63695e",
     "rebuildInCi": false,
     "commands": [
       "npm run generate:tools"
@@ -94,11 +94,11 @@
   "mcp-generator-types": {
     "repository": "https://github.com/IdeaSpaces-xyz/mcp-server.git",
     "version": "0.1.38",
-    "commit": "5f01a9e2c683315ec15a63b27d7b6ee263f57c7e",
+    "commit": "9ccf1cf35b5d092ace805b1f46bc788415730ccb",
     "sourceArtifact": "scripts/generate-tools.d.mts",
     "vendoredArtifact": "tooling/generate-tools.d.mts",
     "sha256": "ae1bc0b42093de9540bbb3844332feba76e834588f1d06eebebc6eb4a2e6fd4e",
-    "protocolPin": "github:IdeaSpaces-xyz/ideaspace-protocol#34fb39c2a5c5e945f1c623db1803c1a46734ecc5",
+    "protocolPin": "github:IdeaSpaces-xyz/ideaspace-protocol#dc75057bea67f0ea5c17c2ec1ab13968cd63695e",
     "rebuildInCi": false,
     "commands": [
       "npm run generate:tools"
