@@ -81,9 +81,9 @@ function runGit(repoRoot, args, settings = {}, input) {
     proc.stdin?.on("error", () => {
     });
     proc.stdin?.end(input);
-    let out = "";
-    proc.stdout?.on("data", (d) => out += d);
-    proc.on("close", (code) => resolve3({ ok: code === 0, out, code }));
+    const out = [];
+    proc.stdout?.on("data", (d) => out.push(d));
+    proc.on("close", (code) => resolve3({ ok: code === 0, out: Buffer.concat(out).toString("utf8"), code }));
     proc.on("error", () => resolve3({ ok: false, out: "", code: null }));
   });
 }

@@ -1,7 +1,7 @@
 // The shipped start hook reads every folder the same way, whatever settings the
 // folder has of its own, and whether or not it is a Space.
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -57,6 +57,13 @@ function repository(cwd: string, space: boolean): void {
 function filtered(cwd: string, kind: "clean" | "process", own = program): void {
   writeFileSync(join(git(cwd, "rev-parse", "--absolute-git-dir"), "info", "attributes"), "*.md filter=own=one\n");
   git(cwd, "config", `filter.own=one.${kind}`, own);
+}
+/** The same with a name that isn't UTF-8, which Git takes as it is. */
+function oddlyNamed(cwd: string, kind: "clean" | "process"): void {
+  const name = Buffer.from([0x6f, 0xff, 0x6e]);
+  const config = join(cwd, ".git", "config");
+  writeFileSync(config, Buffer.concat([readFileSync(config), Buffer.from('[filter "'), name, Buffer.from(`"]\n\t${kind} = ${program}\n`)]));
+  writeFileSync(join(cwd, ".git", "info", "attributes"), Buffer.concat([Buffer.from("*.md filter="), name, Buffer.from("\n")]));
 }
 /** A signed commit on top, after an earlier session's mark. */
 function signed(cwd: string): void {
@@ -133,6 +140,12 @@ const rows: { name: string; named?: boolean; make: () => void; plain: () => void
   ...(["clean", "process"] as const).map((kind) => ({
     name: `a filter of its own (${kind})`,
     make: () => { filtered(dir, kind); stale(dir); },
+    plain: () => run(dir, "status", "--porcelain"),
+    again: () => stale(dir),
+  })),
+  ...(["clean", "process"] as const).map((kind) => ({
+    name: `a filter whose name isn't UTF-8 (${kind})`,
+    make: () => { oddlyNamed(dir, kind); stale(dir); },
     plain: () => run(dir, "status", "--porcelain"),
     again: () => stale(dir),
   })),

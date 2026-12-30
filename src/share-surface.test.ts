@@ -18,10 +18,10 @@ describe("recipient-shaped Share distribution", () => {
 
     expect(pkg.version).toBe("0.10.3");
     expect(plugin.version).toBe("0.10.3");
-    expect(vendor.cli.commit).toBe("a3d7282a290b7ee3259d64c98631890b59be116a");
-    expect(vendor["mcp-server"].commit).toBe("79123dffb765799632ebb453f9be42ac784740b1");
+    expect(vendor.cli.commit).toBe("62238483230e4c09299c9903904c6387aa89f8d9");
+    expect(vendor["mcp-server"].commit).toBe("a4dfc2a264b0a0b5f4900810b5d45f9a9059e254");
     expect(vendor.cli.protocolPin).toBe(
-      "github:IdeaSpaces-xyz/ideaspace-protocol#364fe8e71d18dfec71ebd4b2cc90ebe7bef34bdf",
+      "github:IdeaSpaces-xyz/ideaspace-protocol#34fb39c2a5c5e945f1c623db1803c1a46734ecc5",
     );
   });
 
