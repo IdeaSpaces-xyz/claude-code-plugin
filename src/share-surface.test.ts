@@ -16,19 +16,19 @@ describe("recipient-shaped Share distribution", () => {
     const plugin = JSON.parse(read(".claude-plugin/plugin.json"));
     const vendor = JSON.parse(read("vendor-lock.json"));
 
-    expect(pkg.version).toBe("0.10.2");
-    expect(plugin.version).toBe("0.10.2");
-    expect(vendor.cli.commit).toBe("e2f1c100f58525ef8883b4d450abcb37c715dade");
-    expect(vendor["mcp-server"].commit).toBe("8b1d3402124a68d9453c5a3db6e9b1fb734c5d36");
+    expect(pkg.version).toBe("0.10.3");
+    expect(plugin.version).toBe("0.10.3");
+    expect(vendor.cli.commit).toBe("dbe13a8ce7030afdbb6433b2e82b709bb8a7aeb6");
+    expect(vendor["mcp-server"].commit).toBe("9ccf1cf35b5d092ace805b1f46bc788415730ccb");
     expect(vendor.cli.protocolPin).toBe(
-      "github:IdeaSpaces-xyz/ideaspace-protocol#916ae9ffb2733295b04b192abc29cf3fe1b736c6",
+      "github:IdeaSpaces-xyz/ideaspace-protocol#dc75057bea67f0ea5c17c2ec1ab13968cd63695e",
     );
   });
 
   it("ships a CLI that reports its version", () => {
     const version = spawnSync(process.execPath, [CLI, "--version"], { encoding: "utf-8" });
     expect(version.status).toBe(0);
-    expect(version.stdout.trim()).toBe("0.10.1");
+    expect(version.stdout.trim()).toBe("0.10.2");
   });
 
   it("ships the people, teams, and visibility help through the bundled CLI", () => {

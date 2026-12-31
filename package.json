@@ -1,6 +1,6 @@
 {
   "name": "ideaspaces-plugin",
-  "version": "0.10.2",
+  "version": "0.10.3",
   "description": "Ideaspace Protocol for Claude Code, Codex, and Cowork — durable awareness, deliberate capture, optional sync.",
   "private": true,
   "type": "module",
@@ -28,7 +28,7 @@
     "check:tools": "node scripts/check-agent-tools.mjs"
   },
   "devDependencies": {
-    "@ideaspaces/protocol": "github:IdeaSpaces-xyz/ideaspace-protocol#916ae9ffb2733295b04b192abc29cf3fe1b736c6",
+    "@ideaspaces/protocol": "github:IdeaSpaces-xyz/ideaspace-protocol#dc75057bea67f0ea5c17c2ec1ab13968cd63695e",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@types/node": "^20.0.0",
     "esbuild": "^0.24.0",

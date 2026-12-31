@@ -55,14 +55,35 @@ async function readContract(agentDir) {
 
 // node_modules/@ideaspaces/protocol/dist/git.js
 import { spawn } from "node:child_process";
-function runGit(repoRoot, args) {
+var READ_SETTINGS = [
+  "-c",
+  "core.fsmonitor=false",
+  "-c",
+  "core.hooksPath=/dev/null",
+  "-c",
+  "hook.post-index-change.enabled=false",
+  "-c",
+  "hook.reference-transaction.enabled=false",
+  "-c",
+  "log.showSignature=false"
+];
+var READ_ENVIRONMENT = {
+  GIT_OPTIONAL_LOCKS: "0",
+  GIT_NO_LAZY_FETCH: "1",
+  GIT_ALLOW_PROTOCOL: "none"
+};
+function runGit(repoRoot, args, settings = {}, input) {
   return new Promise((resolve3) => {
-    const proc = spawn("git", ["-C", repoRoot, ...args], {
-      stdio: ["ignore", "pipe", "pipe"]
+    const proc = spawn("git", ["-C", repoRoot, ...READ_SETTINGS, ...args], {
+      env: { ...process.env, ...READ_ENVIRONMENT, ...settings },
+      stdio: [input === void 0 ? "ignore" : "pipe", "pipe", "pipe"]
     });
-    let out = "";
-    proc.stdout.on("data", (d) => out += d);
-    proc.on("close", (code) => resolve3({ ok: code === 0, out, code }));
+    proc.stdin?.on("error", () => {
+    });
+    proc.stdin?.end(input);
+    const out = [];
+    proc.stdout?.on("data", (d) => out.push(d));
+    proc.on("close", (code) => resolve3({ ok: code === 0, out: Buffer.concat(out).toString("utf8"), code }));
     proc.on("error", () => resolve3({ ok: false, out: "", code: null }));
   });
 }

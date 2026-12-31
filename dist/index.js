@@ -20616,15 +20616,15 @@ var AGENT_TOOLS = {
     "version": 1,
     "digest": "sha256:00eb3df229670b242349420f3776066054c1606bc17b4ab49c2b684525d2184b",
     "cli": {
-      "version": "0.10.1",
-      "commit": "52e9967acc281783a3c6080bfa299a9bb465fbe6"
+      "version": "0.10.2",
+      "commit": "5a426855b836235e2ae62163d64876a123d7a6f1"
     },
     "protocol": {
       "version": "0.32.0",
-      "commit": "916ae9ffb2733295b04b192abc29cf3fe1b736c6"
+      "commit": "dc75057bea67f0ea5c17c2ec1ab13968cd63695e"
     },
     "wrapper": {
-      "version": "0.1.36"
+      "version": "0.1.38"
     }
   },
   "tools": {
@@ -27415,26 +27415,141 @@ function finishValidation(input, issues) {
 var FS = "";
 var REC = "";
 var DEFAULT_COMMIT_LIMIT = 20;
-function runGit(repoRoot, args) {
+function undeterminedNote(state) {
+  const count = state.undetermined?.length ?? 0;
+  return count ? `couldn't tell for ${count} ${count === 1 ? "file" : "files"} with a filter of this repository` : null;
+}
+var READ_SETTINGS = [
+  "-c",
+  "core.fsmonitor=false",
+  "-c",
+  "core.hooksPath=/dev/null",
+  "-c",
+  "hook.post-index-change.enabled=false",
+  "-c",
+  "hook.reference-transaction.enabled=false",
+  "-c",
+  "log.showSignature=false"
+];
+var READ_ENVIRONMENT = {
+  GIT_OPTIONAL_LOCKS: "0",
+  GIT_NO_LAZY_FETCH: "1",
+  GIT_ALLOW_PROTOCOL: "none"
+};
+function runGit(repoRoot, args, settings = {}, input) {
   return new Promise((resolve15) => {
-    const proc = spawn("git", ["-C", repoRoot, ...args], {
-      stdio: ["ignore", "pipe", "pipe"]
+    const proc = spawn("git", ["-C", repoRoot, ...READ_SETTINGS, ...args], {
+      env: { ...process.env, ...READ_ENVIRONMENT, ...settings },
+      stdio: [input === void 0 ? "ignore" : "pipe", "pipe", "pipe"]
     });
-    let out = "";
-    proc.stdout.on("data", (d) => out += d);
-    proc.on("close", (code) => resolve15({ ok: code === 0, out, code }));
+    proc.stdin?.on("error", () => {
+    });
+    proc.stdin?.end(input);
+    const out = [];
+    proc.stdout?.on("data", (d) => out.push(d));
+    proc.on("close", (code) => resolve15({ ok: code === 0, out: Buffer.concat(out).toString("utf8"), code }));
     proc.on("error", () => resolve15({ ok: false, out: "", code: null }));
   });
+}
+function listSettings(repoRoot, ...options) {
+  return runGit(repoRoot, ["config", "-z", ...options, "--list", "--name-only"]);
+}
+var NAMES_STEP = /^hook\..*\.(command|event)$/s;
+var NAMES_FILTER = /^filter\..*\.(clean|process)$/s;
+var NAMES_LFS_STEP = /^lfs\.extension\./i;
+var PLAIN_DIFF = ["--no-ext-diff", "--no-textconv"];
+async function namedStepsOff(repoRoot) {
+  const found = await listSettings(repoRoot);
+  const names = new Set(found.out.split("\0").filter((key2) => NAMES_STEP.test(key2)).map((key2) => key2.slice("hook.".length, key2.lastIndexOf("."))));
+  return withSettings({}, [...names].map((name) => [`hook.${name}.enabled`, "false"]));
+}
+function withSettings(settings, pairs) {
+  if (!pairs.length)
+    return { ...settings };
+  const before = settings.GIT_CONFIG_COUNT ?? process.env.GIT_CONFIG_COUNT ?? "";
+  let count = /^\d+$/.test(before) ? Number(before) : 0;
+  const out = { ...settings };
+  for (const [key2, value] of pairs) {
+    out[`GIT_CONFIG_KEY_${count}`] = key2;
+    out[`GIT_CONFIG_VALUE_${count}`] = value;
+    count += 1;
+  }
+  return { ...out, GIT_CONFIG_COUNT: String(count) };
+}
+async function ownFilters(repoRoot) {
+  const named = (keys) => {
+    const names = keys.filter((key2) => NAMES_FILTER.test(key2)).map((key2) => key2.slice("filter.".length, key2.lastIndexOf(".")));
+    return names.some((name) => name.includes("\uFFFD")) ? null : new Set(names);
+  };
+  const found = await listSettings(repoRoot, "--show-scope");
+  if (!found.ok) {
+    const every = await listSettings(repoRoot);
+    return every.ok ? named(every.out.split("\0")) : null;
+  }
+  const parts = found.out.split("\0");
+  const others = [];
+  const own = [];
+  for (let i = 0; i + 1 < parts.length; i += 2)
+    (parts[i] === "local" || parts[i] === "worktree" ? own : others).push(parts[i + 1]);
+  const counted = own.some((key2) => NAMES_LFS_STEP.test(key2)) ? [...own, ...others] : own;
+  return named(counted);
+}
+function filtersOff(settings, filters) {
+  return withSettings(settings, [...filters].flatMap((name) => [
+    [`filter.${name}.clean`, ""],
+    [`filter.${name}.process`, ""],
+    [`filter.${name}.required`, "false"]
+  ]));
+}
+async function comparedWithout(repoRoot, filters, settings, path) {
+  const status = await runGit(repoRoot, ["status", "--porcelain", "-z", "--no-renames", "--untracked-files=no", "--ignore-submodules=dirty", ...path === void 0 ? [] : ["--", path]], settings);
+  const entries = status.ok ? status.out.split("\0").filter(Boolean).map((entry) => ({ staged: entry[0] !== " ", disk: entry[1], path: entry.slice(3) })) : [];
+  const different = entries.filter((entry) => entry.disk === "M").map((entry) => entry.path);
+  const attributes = different.length ? await runGit(repoRoot, ["check-attr", "-z", "--stdin", "filter"], {}, `${different.join("\0")}\0`) : { ok: true, out: "" };
+  const fields = attributes.out.split("\0");
+  const known = /* @__PURE__ */ new Set();
+  if (attributes.ok) {
+    for (let i = 0; i + 2 < fields.length; i += 3)
+      if (!filters.has(fields[i + 2]))
+        known.add(fields[i]);
+  }
+  return {
+    // For one path the index's own changes are asked for on their own.
+    changed: entries.some((entry) => path === void 0 && entry.staged || entry.disk !== " " && (entry.disk !== "M" || known.has(entry.path))),
+    undetermined: different.filter((file) => !known.has(file))
+  };
+}
+async function notCompared(repoRoot, path) {
+  const at = path === void 0 ? [] : ["--", path];
+  const files = async (...options) => (await runGit(repoRoot, ["ls-files", "-z", ...options, ...at])).out.split("\0").filter(Boolean);
+  const [tracked, gone, staged] = await Promise.all([
+    files(),
+    files("--deleted"),
+    // For one path the index's own changes are asked for on their own.
+    path === void 0 ? runGit(repoRoot, ["diff", "--cached", "--quiet", ...PLAIN_DIFF, "--ignore-submodules=dirty"]) : void 0
+  ]);
+  const missing = new Set(gone);
+  return { changed: missing.size > 0 || staged?.code === 1, undetermined: tracked.filter((file) => !missing.has(file)) };
 }
 async function resolveRepoRoot(cwd) {
   const result = await runGit(cwd, ["rev-parse", "--show-toplevel"]);
   return result.ok ? result.out.trim() || null : null;
 }
 async function pathStatus(path, repoRoot) {
-  const [hash, staged, modified, tracked] = await Promise.all([
+  const [steps, filters] = await Promise.all([namedStepsOff(repoRoot), ownFilters(repoRoot)]);
+  const settings = filters ? filtersOff(steps, filters) : steps;
+  const onDisk = async () => {
+    if (!filters)
+      return notCompared(repoRoot, path);
+    if (filters.size)
+      return comparedWithout(repoRoot, filters, settings, path);
+    const compared = await runGit(repoRoot, ["diff", "--quiet", ...PLAIN_DIFF, "--ignore-submodules=dirty", "--", path], settings);
+    return { changed: compared.code === 1, undetermined: [] };
+  };
+  const [hash, staged, disk, tracked] = await Promise.all([
     runGit(repoRoot, ["hash-object", "--", path]),
-    runGit(repoRoot, ["diff", "--cached", "--quiet", "--", path]),
-    runGit(repoRoot, ["diff", "--quiet", "--", path]),
+    runGit(repoRoot, ["diff", "--cached", "--quiet", ...PLAIN_DIFF, "--ignore-submodules=dirty", "--", path], settings),
+    onDisk(),
     runGit(repoRoot, ["ls-files", "--error-unmatch", "--", path])
   ]);
   const sha = hash.ok ? hash.out.trim() || null : null;
@@ -27443,8 +27558,9 @@ async function pathStatus(path, repoRoot) {
     exists: sha !== null,
     sha,
     inIndex: staged.code === 1,
-    modified: modified.code === 1,
-    inTracked: tracked.ok
+    modified: disk.changed,
+    inTracked: tracked.ok,
+    ...disk.undetermined.length && !disk.changed ? { undetermined: true } : {}
   };
 }
 var nodeReadFileSystem = {
@@ -27634,7 +27750,7 @@ function isIdeaspacePath(path) {
   return classification.status === "ok" && (classification.role === "knowledge" || classification.role === "agent-context" || classification.role === "extension");
 }
 async function stagedIdeaspacePaths(repoRoot) {
-  const result = await runGit(repoRoot, ["diff", "--cached", "--name-only"]);
+  const result = await runGit(repoRoot, ["diff", "--cached", "--name-only"], await namedStepsOff(repoRoot));
   if (!result.ok)
     return [];
   return result.out.split("\n").map((path) => path.trim()).filter(Boolean).filter(isIdeaspacePath);
@@ -27670,8 +27786,27 @@ async function gitState(repoRoot) {
         ahead = a;
     }
   }
-  const status = await runGit(root, ["status", "--porcelain"]);
+  const [steps, filters] = await Promise.all([namedStepsOff(root), ownFilters(root)]);
+  if (!filters) {
+    const [{ changed, undetermined: undetermined2 }, untracked] = await Promise.all([
+      notCompared(root),
+      runGit(root, ["ls-files", "--others", "--exclude-standard", "--directory", "--no-empty-directory"])
+    ]);
+    return {
+      repoRoot: root,
+      headSha,
+      branch,
+      ahead,
+      behind,
+      dirty: changed,
+      ...undetermined2.length ? { undetermined: undetermined2 } : {},
+      untrackedInTrackedDirs: untracked.out.split("\n").filter((path) => path && !path.endsWith("/"))
+    };
+  }
+  const settings = filtersOff(steps, filters);
+  const status = await runGit(root, ["status", "--porcelain", "--ignore-submodules=dirty"], settings);
   let dirty = false;
+  let undetermined = [];
   const untrackedInTrackedDirs = [];
   if (status.ok) {
     for (const line of status.out.split("\n")) {
@@ -27686,16 +27821,31 @@ async function gitState(repoRoot) {
       }
     }
   }
-  return { repoRoot: root, headSha, branch, ahead, behind, dirty, untrackedInTrackedDirs };
+  if (dirty && filters.size)
+    ({ changed: dirty, undetermined } = await comparedWithout(root, filters, settings));
+  return {
+    repoRoot: root,
+    headSha,
+    branch,
+    ahead,
+    behind,
+    dirty,
+    ...undetermined.length ? { undetermined } : {},
+    untrackedInTrackedDirs
+  };
 }
 async function recentActivity(repoRoot, sinceSha, limit = DEFAULT_COMMIT_LIMIT) {
   const selector = sinceSha ? [`${sinceSha}..HEAD`] : [`-n`, String(limit)];
-  const res = await runGit(repoRoot, [
+  const log = (...options) => runGit(repoRoot, [
     "log",
     ...selector,
     "--name-status",
+    ...options,
     `--format=${REC}%H${FS}%s${FS}%cI${FS}%an`
   ]);
+  let res = await log();
+  if (!res.ok)
+    res = await log("--no-renames");
   if (!res.ok)
     return { commits: [], changedFiles: [] };
   const commits = [];
@@ -28697,6 +28847,9 @@ function renderGitState(state) {
   }
   if (state.dirty)
     bits.push("dirty");
+  const unknown2 = undeterminedNote(state);
+  if (unknown2)
+    bits.push(unknown2);
   if (state.untrackedInTrackedDirs.length) {
     bits.push(`${state.untrackedInTrackedDirs.length} untracked`);
   }
@@ -30414,13 +30567,14 @@ var BLOCKED_GIT_ENV = [
   "GIT_COMMITTER_NAME",
   "GIT_COMMITTER_EMAIL"
 ];
+var CALL_SETTINGS = ["-c", "core.fsmonitor=false", "-c", "log.showSignature=false"];
 function localEffectGitEnvironment(source = process.env) {
   const env = { ...source };
   for (const key2 of BLOCKED_GIT_ENV) delete env[key2];
   return env;
 }
 var localEffectGitRunner = async (root, args) => new Promise((done) => {
-  const proc = spawn2("git", [...args], {
+  const proc = spawn2("git", [...CALL_SETTINGS, ...args], {
     cwd: root,
     env: localEffectGitEnvironment(),
     stdio: ["ignore", "pipe", "pipe"]
@@ -30503,6 +30657,7 @@ async function readStatus(opts = {}) {
           sha: status.sha,
           in_index: status.inIndex,
           modified: status.modified,
+          ...status.undetermined ? { undetermined: true } : {},
           in_tracked: status.inTracked
         },
         null,
@@ -30523,6 +30678,7 @@ async function readStatus(opts = {}) {
         ahead: state.ahead,
         behind: state.behind,
         dirty: state.dirty,
+        ...state.undetermined ? { undetermined: state.undetermined } : {},
         untracked_in_tracked_dirs: state.untrackedInTrackedDirs,
         tracked_captures: captures
       },
